@@ -1,0 +1,13 @@
+{
+  "name": "俺のなぜ",
+  "short_name": "俺のなぜ",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f6f5f8",
+  "theme_color": "#5b3a6e",
+  "icons": [
+    {"src": "icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"},
+    {"src": "icon.svg", "sizes": "any", "type": "image/svg+xml"}
+  ]
+}

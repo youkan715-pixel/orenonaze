@@ -45,7 +45,7 @@
   function day(ms) { return new Date(ms + 9 * 3600e3).toISOString().slice(0, 10); }
   function ymName(ym) { var x = ym.split('-'); return x[0] + '年' + Number(x[1]) + '月'; }
   function head(title, back) {
-    return el('div', {class: 'head'}, back ? el('a', {class: 'back', href: '#' + back, text: '‹ もどる'}) : null, el('h1', {text: title}));
+    return el('div', {class: 'head'}, back ? el('a', {class: 'back', href: '#' + back, text: '‹ もどる'}) : null, el('h1', {text: title}), window.themeButton ? themeButton('akari') : null);
   }
 
   // 書きかけは端末に残す（画面を切りかえても、アプリを閉じても消えない）。

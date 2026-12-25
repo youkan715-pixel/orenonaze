@@ -1,7 +1,7 @@
 // オフライン対応。まず保存済みの画面を返し、裏で新しい版を取りに行く。画面のファイルを直したら CACHE の数字を上げる。
 // 保存場所は、同じ場所で動くほかのアプリ（俺の一日など）と共通。自分の古い版だけを消す。
-const CACHE = 'naze-v2';
-const FILES = ['./', 'index.html', 'app.js', 'store.js', 'manifest.json', 'icon.svg', 'icon.png'];
+const CACHE = 'naze-v3';
+const FILES = ['./', 'index.html', 'app.js', 'store.js', 'haikei.js', 'theme.js', 'manifest.json', 'icon.svg', 'icon.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
 });

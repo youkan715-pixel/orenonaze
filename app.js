@@ -11,12 +11,14 @@
   });
 
   var TABS = [['today', '今日'], ['why', 'なぜ'], ['deep', '調べ係'], ['op', '反対意見'], ['month', 'レポート'], ['settings', '設定']];
-  var MAX = {q: 200, guess: 300, deep: 300, note: 500, op: 1000}, MAX_WAIT = 20, MAX_DEEP = 10, NO_GUESS = '分からない';
+  var MAX = {q: 200, guess: 300, deep: 300, note: 500, op: 1000}, MAX_WAIT = 20, MAX_DEEP = 10, NOW_MS = 6 * 60e3, NO_GUESS = '分からない';
   var ERRORS = {config: '設定で URL と合言葉を入れてください', auth: '合言葉が違います。設定を見てください', offline: '電波がないため、保存済みを表示しています',
     full: '調べ待ちがいっぱいで、書いたものを足せませんでした', limit: '反対意見は1日10回までです。また明日', fail: '考えがまとまりませんでした。少し待って、もう一度押してください',
-    bad: '長すぎるか、空の欄があります'};
+    bad: '長すぎるか、空の欄があります', nowLimit: '「今すぐ調べる」は1日5回までです。これは夜に調べます', busy: 'いま調べています。もう少し待ってください',
+    ordered: 'もう夜の調べに出ています。まもなく届きます', nowFail: '今回は調べられませんでした。「調べ待ち」に残しています',
+    lost: '返事が途中で切れました。答えができしだい、ここに出ます'};
   var MARK = {'当たり': '◎ 当たり', 'おしい': '○ おしい', '外れ': '× 外れ'};
-  var state = {data: store.data(), loading: false, error: null, note: '', field: '', kind: '', find: '', arm: '', asking: false, opError: ''};
+  var state = {data: store.data(), loading: false, error: null, note: '', field: '', kind: '', find: '', arm: '', asking: false, opError: '', now: {}};
 
   // ---------- 部品 ----------
 
@@ -99,6 +101,26 @@
     run(); state.note = ''; state.data = store.data(); render();
     store.flush().then(function (f) { state.error = f.error; if (f.refused) state.note = ERRORS[f.refused] || ''; refresh(); });
   }
+  // 今すぐ調べる（1〜2分）。待っている間に別のことを書いていたら、画面は動かさない。
+  function runNow(id) {
+    state.now[id] = true; state.note = ''; state.data = store.data();
+    if (document.activeElement) document.activeElement.blur();
+    render();
+    store.askNow(id).then(function (r) {
+      delete state.now[id];
+      if (!r.error) { state.data = store.data(); if (page()[0] === 'today' && !typing()) go('why/' + id); else refresh(); return; }
+      if (r.error !== 'none') state.note = ERRORS[r.error] || ERRORS.lost;
+      return load();
+    });
+  }
+  function searching(w) { return !!state.now[w.id] || !!w.nowAt && Date.now() - w.nowAt < NOW_MS; }
+  // 調べている途中でアプリを開き直した時は、できるまで時々見に行く。
+  var again = 0;
+  function watch() {
+    clearTimeout(again);
+    if (state.data && state.data.wait.some(function (w) { return !state.now[w.id] && searching(w); }))
+      again = setTimeout(function () { if (document.visibilityState === 'visible') load(); }, 15000);
+  }
   function go(hash) { if (location.hash === '#' + hash) { render(); window.scrollTo(0, 0); } else location.hash = hash; }
 
   // ---------- 今日 ----------
@@ -120,20 +142,22 @@
   }
 
   function whyInput(d) {
-    var full = d && d.wait.length >= MAX_WAIT, add;
-    function check() { add.disabled = full || !store.draft('q').trim() || !store.draft('guess').trim(); }
+    var full = d && d.wait.length >= MAX_WAIT, add, now;
+    function check() { add.disabled = now.disabled = full || !store.draft('q').trim() || !store.draft('guess').trim(); }
     var q = area('q', 'なぜ', MAX.q, '例：電車は雨の日になぜ遅れる？', function () { check(); });
     var g = area('guess', '仮説', MAX.guess, 'たぶん〜だから（まちがっていてよい）', function () { check(); });
-    add = btn('btn wide', '書きとめる', function () {
+    function take() {
       var a = store.draft('q'), b = store.draft('guess');
       store.draft('q', ''); store.draft('guess', '');
-      change(function () { store.whyAdd(a, b); });
-    });
+      return store.whyAdd(a, b);
+    }
+    add = btn('btn wide', '書きとめる（朝に答え）', function () { change(take); });
+    now = btn('btn2 wide', '今すぐ調べる（1〜2分）', function () { runNow(take()); });
     check();
     return card('なぜ？', q, p('sub', '答えを読む前に、自分の仮説を書く'), g,
-      btn('btn2 wide', '仮説は「分からない」にする', function () { store.draft('guess', NO_GUESS); g.value = NO_GUESS; check(); }), add,
+      btn('btn2 wide', '仮説は「分からない」にする', function () { store.draft('guess', NO_GUESS); g.value = NO_GUESS; check(); }), add, now,
       p('sub', full ? '調べ待ちがいっぱいです（' + MAX_WAIT + '件）。答えが出てから書いてください。'
-        : '夜に調べて、朝に答えが出ます（1晩に5件まで）。書いた文は Claude とウェブ検索に送られます。人の名前など、送りたくないことは書かないでください。'));
+        : '夜に調べて、朝に答えが出ます（1晩に5件まで）。急ぐ時だけ「今すぐ調べる」（1日5回まで・費用は夜の約2倍）。書いた文は Claude とウェブ検索に送られます。人の名前など、送りたくないことは書かないでください。'));
   }
 
   function row(hash, title, sub) { return el('a', {class: 'row', href: '#' + hash}, el('strong', {text: title}), el('span', {class: 'sub', text: sub})); }
@@ -165,7 +189,9 @@
     return card(title + ' ' + list.length + '件', list.map(function (w) {
       return el('div', {class: 'item'}, el('strong', {text: w.q}), p('sub', w.co ? w.co + '・仮説：' + w.guess : w.guess !== undefined ? '仮説：' + w.guess : w.note || ''),
         w.state === 'fail' ? p('sub warn', '調べられませんでした') : null,
+        searching(w) ? el('p', {class: 'sub', role: 'status', text: '調べています…（1〜2分。ほかのページを見ていても大丈夫です）'}) : null,
         el('div', {class: 'acts end'},
+          del === 'whyDel' && w.state === 'wait' && !searching(w) ? btn('btn2', '今すぐ調べる', function () { runNow(w.id); }, {'aria-label': w.q + ' を今すぐ調べる'}) : null,
           w.state === 'fail' ? btn('btn2', 'もう一度', function () { change(function () { store[retry](w.id); }); }, {'aria-label': w.q + ' をもう一度調べる'}) : null,
           delBtn(w.id, w.q, function () { store[del](w.id); })));
     }));
@@ -335,6 +361,7 @@
     var parts = body(), n = store.pending(), msg = state.error && state.error !== 'config' ? ERRORS[state.error] || ERRORS.offline : '';
     if (state.note || msg || n) parts.splice(1, 0, el('p', {class: 'badge', role: 'status', text: [state.note, msg, n ? '送信待ち ' + n + '件' : ''].filter(Boolean).join('　')}));
     view.replaceChildren.apply(view, parts.filter(Boolean));
+    watch();
     var tab = page()[0], tabs = document.getElementById('tabs');
     tabs.replaceChildren.apply(tabs, TABS.map(function (t) { return el('a', {href: '#' + t[0], 'aria-current': tab === t[0] ? 'page' : null, text: t[1]}); }));
     if (focus) { var again = view.querySelector('[aria-label="' + CSS.escape(focus) + '"]'); if (again) again.focus(); }

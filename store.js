@@ -121,6 +121,17 @@ function createStore(env) {
     return {id: p.id};
   }
 
+  // 「今すぐ調べる」。書いたばかりのものを先に送ってから頼む。返事が切れても、答えはサーバー側で続けて作られる。
+  async function askNow(id) {
+    if (!config()) return {error: 'config'};
+    var f = await flush(), r;
+    if (f.error || f.refused) return {error: f.error || f.refused};
+    try { r = await call('whyNow', {id: id}); } catch (e) { return {error: 'lost'}; }
+    if (!r || !r.ok) return {error: (r && r.error) || 'lost'};
+    keep(r.data);
+    return {id: id};
+  }
+
   return {
     config: config, setConfig: setConfig, data: data, load: load, flush: flush, pending: function () { return outbox().length; },
     draft: draft,
@@ -132,7 +143,7 @@ function createStore(env) {
     deepDel: function (id) { drop('deepDel', id); },
     deepRetry: function (id) { enqueue('deepRetry', {id: id}); },
     opDel: function (id) { drop('opDel', id); },
-    askOp: askOp
+    askOp: askOp, askNow: askNow
   };
 }
 
